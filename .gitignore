@@ -1,0 +1,31 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local run artifacts
+data/*.csv
+data/*.parquet
+data/*.npz
+models/
+logs/
+notebooks/checkpoints/
+
+# Secrets / environment
+.env
+*.pem
+credentials*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

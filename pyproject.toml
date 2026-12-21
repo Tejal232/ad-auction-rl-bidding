@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ad-auction-rl-bidding"
+version = "0.1.0"
+description = "Offline reinforcement learning for daily budget pacing in second-price ad auctions, with off-policy evaluation and confidence intervals"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Tejal" }]
+dependencies = [
+  "numpy>=1.26",
+  "pandas>=2.1",
+  "pydantic>=2.5",
+  "fastapi>=0.110",
+  "uvicorn>=0.29",
+  "httpx>=0.27",
+  "scikit-learn>=1.4",
+]
+
+[project.optional-dependencies]
+train = ["torch>=2.2"]
+dev = ["pytest>=8.0", "ruff>=0.4", "coverage>=7.4"]
+
+[project.scripts]
+pacing = "pacing.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+# NOTE: do not add --cov here; coverage runs via `make coverage`
+addopts = "-ra"
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = false
+ignore_missing_imports = true

@@ -1,0 +1,20 @@
+# Everything runs locally on Docker Compose. No cloud services required.
+#   docker compose up api          -> pacing API on :8000
+#   docker compose --profile batch run --rm batch   -> simulate, train CQL, offline-evaluate
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./models:/app/models
+    environment:
+      PACING_MODEL_VERSION: v0.1.0-tabular
+
+  batch:
+    build: .
+    profiles: ["batch"]
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+    command: ["python", "-m", "pacing.cli", "pipeline"]

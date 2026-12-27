@@ -54,10 +54,14 @@ def cmd_train(settings: Settings, logs: LoggedData, epochs: int, beta: float) ->
 
 
 def cmd_ope(settings: Settings, logs: LoggedData, q: np.ndarray, budget: float, days: int) -> None:
-    behavior = logs.behavior_probs()
     rhat = fit_tabular_reward_model(logs.states, logs.actions, logs.rewards)
     sim = SecondPriceSimulator(AuctionConfig(steps_per_day=settings.hours_per_day), seed=settings.seed + 1000)
     held = collect_logged_data(sim, UniformPacing(1.0), budget=budget, n_days=days)
+    # The IS denominator has to be the policy that generated the reweighted buffer.
+    # `logs` is a RandomPolicy dump, so ratios divided by its probabilities were
+    # target/unrelated, and the ESS gate - computed from the same wrong behaviour -
+    # certified the result as healthy. `logs` still trains rhat, which is correct.
+    behavior = held.behavior_probs()
 
     targets = {
         "cql_greedy": QTablePolicy(q).probs(),

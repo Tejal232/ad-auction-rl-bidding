@@ -37,9 +37,33 @@ class HourlyPolicy(Protocol):
     def multiplier(self, time_fraction: float, budget_fraction_left: float) -> float: ...
 
 
+_DIURNAL_TRAFFIC_24H: tuple[float, ...] = (
+    0.5, 0.4, 0.3, 0.3, 0.4, 0.6, 0.9, 1.2, 1.4, 1.4, 1.3, 1.2,
+    1.1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.5, 1.3, 1.1, 0.9, 0.7, 0.6,
+)
+
+
+def _resample_traffic(steps_per_day: int) -> tuple[float, ...]:
+    """Periodic linear resample of the hourly reference onto ``steps_per_day`` points.
+
+    Each resampled point keeps the reference's per-step rate, so demand per unit of
+    wall-clock time is unchanged when only the decision cadence changes.
+    """
+    ref = np.asarray(_DIURNAL_TRAFFIC_24H, float)
+    pos = np.arange(steps_per_day, dtype=float) * (ref.size / steps_per_day)
+    lo = np.floor(pos).astype(int) % ref.size
+    hi = (lo + 1) % ref.size
+    frac = pos - np.floor(pos)
+    return tuple(round(float(a * (1.0 - f) + b * f), 4) for a, b, f in zip(ref[lo], ref[hi], frac, strict=True))
+
+
 @dataclass(frozen=True)
 class AuctionConfig:
-    """Market parameters; CALIBRATE these from real logs before trusting results."""
+    """Market parameters; CALIBRATE these from real logs before trusting results.
+
+    ``traffic_curve`` must have ``steps_per_day`` entries; the diurnal reference is
+    resampled to fit any cadence, so ``steps_per_day`` stays free to change.
+    """
 
     steps_per_day: int = 24
     impressions_per_step: float = 40.0  # Poisson mean before traffic scaling
@@ -49,10 +73,21 @@ class AuctionConfig:
     value_gamma_scale: float = 0.5
     value_pred_noise: float = 0.25  # multiplicative lognormal noise on the bid estimate
     reserve_price: float = 0.0
-    traffic_curve: tuple[float, ...] = (
-        0.5, 0.4, 0.3, 0.3, 0.4, 0.6, 0.9, 1.2, 1.4, 1.4, 1.3, 1.2,
-        1.1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.5, 1.3, 1.1, 0.9, 0.7, 0.6,
-    )
+    traffic_curve: tuple[float, ...] | None = None
+
+    def __post_init__(self) -> None:
+        if self.steps_per_day < 1:
+            raise ValueError(f"steps_per_day must be >= 1, got {self.steps_per_day}")
+        if self.traffic_curve is None:
+            curve = _resample_traffic(self.steps_per_day)
+        elif len(self.traffic_curve) != self.steps_per_day:
+            raise ValueError(
+                f"traffic_curve must have steps_per_day entries: got {len(self.traffic_curve)} for "
+                f"steps_per_day={self.steps_per_day}"
+            )
+        else:
+            curve = tuple(float(x) for x in self.traffic_curve)
+        object.__setattr__(self, "traffic_curve", curve)
 
 
 @dataclass
@@ -78,8 +113,6 @@ class SecondPriceSimulator:
 
     def __init__(self, config: AuctionConfig | None = None, seed: int = 0) -> None:
         self.config = config if config is not None else AuctionConfig()
-        if len(self.config.traffic_curve) != self.config.steps_per_day:
-            raise ValueError("traffic_curve must have steps_per_day entries")
         self.rng = np.random.default_rng(seed)
 
     def sample_market(self, step: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

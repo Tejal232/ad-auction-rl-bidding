@@ -23,14 +23,19 @@ def value_per_dollar(value: float, spend: float) -> float:
 def cumulative_spend_error(spend_by_step: list[float] | np.ndarray, budget: float) -> float:
     """RMSE between realized and uniform cumulative spend curves (pace error).
 
-    0 == perfectly even pacing against the day target; large values flag
-    front-loading (budget gone by noon) or stuttering delivery.
+    0 == the budget was spent evenly across the day; large values flag front-loading
+    (budget gone by noon), stuttering delivery, or an under-spending pacer.
+
+    The reference ramp ends at the *budget*, not at realized spend. Anchoring it to
+    realized spend scores any constant-spend profile as 0.0 - including a day that
+    delivered nothing - which makes the <= 0.05 gate in docs/evaluation-plan.md
+    satisfiable by a policy that never bid.
     """
     spend = np.asarray(spend_by_step, dtype=float)
     if spend.size == 0 or budget <= 0:
         raise ValueError("need non-empty spend and positive budget")
     cum = np.cumsum(spend) / budget
-    target = np.linspace(cum[-1] / cum.size, cum[-1], cum.size) if cum[-1] > 0 else np.zeros_like(cum)
+    target = np.arange(1, cum.size + 1, dtype=float) / cum.size
     return float(np.sqrt(np.mean((cum - target) ** 2)))
 
 
